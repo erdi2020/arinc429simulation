@@ -1,0 +1,18 @@
+{
+  "MulticastIp": "239.0.0.1",
+  "Port": 5005,
+  "Transmitters": [
+    { "Name": "AirSpeed", "IntervalMs": 1000, "Label": 203 },
+    { "Name": "Altimeter", "IntervalMs": 1000, "Label": 204 },
+    { "Name": "Heading", "IntervalMs": 1000, "Label": 210 },
+    { "Name": "VerticalSpeed", "IntervalMs": 1000, "Label": 212 },
+    { "Name": "AttitudePitch", "IntervalMs": 1000, "Label": 220 },
+    { "Name": "AttitudeRoll", "IntervalMs": 1000, "Label": 221 },
+    { "Name": "TurnRate", "IntervalMs": 1000, "Label": 222 }
+
+  ],
+  "Receivers": [
+    { "Name": "AirSpeed", "FilterLabel": 203 },
+    { "Name": "Altimeter", "FilterLabel": 204 }
+  ]
+}

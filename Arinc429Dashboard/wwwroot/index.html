@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ARINC 429 Cockpit Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.5/signalr.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #111;
+      color: #eee;
+      margin: 20px;
+    }
+    h2 {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+    #cockpit {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 40px;
+      justify-content: center;
+    }
+    .instrument {
+      background: #222;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 10px #000;
+      text-align: center;
+    }
+    canvas {
+      background: #000;
+      border-radius: 10px;
+    }
+    #decodedLog {
+      margin-top: 40px;
+      max-height: 200px;
+      overflow-y: auto;
+      background: #1a1a1a;
+      padding: 10px;
+      border: 1px solid #444;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+  <h2>ARINC 429 Cockpit Dashboard</h2>
+  <div id="cockpit">
+    <div class="instrument">
+      <canvas id="airspeedGauge" width="300" height="300"></canvas>
+      <div>Airspeed (knots)</div>
+    </div>
+    <div class="instrument">
+      <canvas id="altimeterTape" width="100" height="300"></canvas>
+      <div>Altitude (feet)</div>
+    </div>
+    <div class="instrument">
+      <canvas id="headingGauge" width="300" height="300"></canvas>
+      <div>Heading (°)</div>
+    </div>
+    <div class="instrument">
+      <canvas id="verticalSpeedTape" width="100" height="300"></canvas>
+      <div>Vertical Speed (ft/min)</div>
+    </div>
+    <div class="instrument">
+      <canvas id="attitudeIndicator" width="300" height="300"></canvas>
+      <div>Attitude (Pitch/Roll)</div>
+    </div>
+    <div class="instrument">
+      <canvas id="turnRateGauge" width="300" height="300"></canvas>
+      <div>Turn Rate (°/s)</div>
+    </div>
+  </div>
+
+  <div id="decodedLog"></div>
+
+  <script>
+    const connection = new signalR.HubConnectionBuilder()
+      .withUrl("http://localhost:5290/arincHub")
+      .build();
+
+    // Canvas contexts
+    const ctx = {
+      airspeed: document.getElementById('airspeedGauge').getContext('2d'),
+      altimeter: document.getElementById('altimeterTape').getContext('2d'),
+      heading: document.getElementById('headingGauge').getContext('2d'),
+      verticalSpeed: document.getElementById('verticalSpeedTape').getContext('2d'),
+      attitude: document.getElementById('attitudeIndicator').getContext('2d'),
+      turnRate: document.getElementById('turnRateGauge').getContext('2d')
+    };
+
+    // Drawing functions
+    function drawAirspeedGauge(value) {
+      const maxSpeed = 400;
+      const angle = (value / maxSpeed) * Math.PI * 1.5 - Math.PI * 0.75;
+      const c = ctx.airspeed;
+      c.clearRect(0, 0, 300, 300);
+      c.beginPath();
+      c.arc(150, 150, 120, Math.PI * 0.75, Math.PI * 2.25);
+      c.strokeStyle = "#555";
+      c.lineWidth = 10;
+      c.stroke();
+      c.beginPath();
+      c.moveTo(150, 150);
+      c.lineTo(150 + 100 * Math.cos(angle), 150 + 100 * Math.sin(angle));
+      c.strokeStyle = "lime";
+      c.lineWidth = 4;
+      c.stroke();
+      c.font = "24px monospace";
+      c.fillStyle = "#eee";
+      c.textAlign = "center";
+      c.fillText(`${value} kt`, 150, 280);
+    }
+
+    function drawAltimeterTape(altitude) {
+      const c = ctx.altimeter;
+      const height = 300, width = 100, step = 500, range = 3000, center = height / 2;
+      c.clearRect(0, 0, width, height);
+      c.fillStyle = "#000";
+      c.fillRect(0, 0, width, height);
+      c.font = "16px monospace";
+      c.fillStyle = "#eee";
+      c.textAlign = "center";
+      for (let i = -range; i <= range; i += step) {
+        const value = altitude + i;
+        const y = center - (i / step) * 40;
+        if (y > 0 && y < height) c.fillText(`${value}`, width / 2, y);
+      }
+      c.fillStyle = "lime";
+      c.fillRect(0, center - 2, width, 4);
+      c.font = "20px monospace";
+      c.fillStyle = "#fff";
+      c.fillText(`${altitude} ft`, width / 2, center + 30);
+    }
+
+    function drawHeadingGauge(heading) {
+      const c = ctx.heading;
+      const angle = (heading % 360) * Math.PI / 180;
+      c.clearRect(0, 0, 300, 300);
+      c.beginPath();
+      c.arc(150, 150, 120, 0, Math.PI * 2);
+      c.strokeStyle = "#555";
+      c.lineWidth = 10;
+      c.stroke();
+      c.beginPath();
+      c.moveTo(150, 150);
+      c.lineTo(150 + 100 * Math.cos(angle), 150 + 100 * Math.sin(angle));
+      c.strokeStyle = "cyan";
+      c.lineWidth = 4;
+      c.stroke();
+      c.font = "24px monospace";
+      c.fillStyle = "#eee";
+      c.textAlign = "center";
+      c.fillText(`${heading}°`, 150, 280);
+    }
+
+    function drawVerticalSpeedTape(vspeed) {
+      const c = ctx.verticalSpeed;
+      const height = 300, width = 100, step = 500, range = 3000, center = height / 2;
+      c.clearRect(0, 0, width, height);
+      c.fillStyle = "#000";
+      c.fillRect(0, 0, width, height);
+      c.font = "16px monospace";
+      c.fillStyle = "#eee";
+      c.textAlign = "center";
+      for (let i = -range; i <= range; i += step) {
+        const value = vspeed + i;
+        const y = center - (i / step) * 40;
+        if (y > 0 && y < height) c.fillText(`${value}`, width / 2, y);
+      }
+      c.fillStyle = "orange";
+      c.fillRect(0, center - 2, width, 4);
+      c.font = "20px monospace";
+      c.fillStyle = "#fff";
+      c.fillText(`${vspeed} ft/min`, width / 2, center + 30);
+    }
+
+    function drawAttitudeIndicator(pitch, roll) {
+      const c = ctx.attitude;
+      c.clearRect(0, 0, 300, 300);
+      c.save();
+      c.translate(150, 150);
+      c.rotate(roll * Math.PI / 180);
+      c.fillStyle = "#0044aa";
+      c.fillRect(-150, -150 + pitch, 300, 150);
+      c.fillStyle = "#884400";
+      c.fillRect(-150, 0 + pitch, 300, 150);
+      c.restore();
+      c.strokeStyle = "#fff";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(100, 150);
+      c.lineTo(200, 150);
+      c.stroke();
+      c.font = "20px monospace";
+      c.fillStyle = "#fff";
+      c.textAlign = "center";
+      c.fillText(`Pitch: ${pitch}°`, 150, 260);
+      c.fillText(`Roll: ${roll}°`, 150, 285);
+    }
+    function drawTurnRateGauge(rate) {
+      const c = ctx.turnRate;
+      const maxRate = 10;
+      const angle = (rate / maxRate) * Math.PI * 1.5 - Math.PI * 0.75;
+
+      c.clearRect(0, 0, 300, 300);
+      c.beginPath();
+      c.arc(150, 150, 120, Math.PI * 0.75, Math.PI * 2.25);
+      c.strokeStyle = "#555";
+      c.lineWidth = 10;
+      c.stroke();
+
+      c.beginPath();
+      c.moveTo(150, 150);
+      c.lineTo(150 + 100 * Math.cos(angle), 150 + 100 * Math.sin(angle));
+      c.strokeStyle = "orange";
+      c.lineWidth = 4;
+      c.stroke();
+
+      c.font = "24px monospace";
+      c.fillStyle = "#eee";
+      c.textAlign = "center";
+      c.fillText(`${rate}°/s`, 150, 280);
+    }
+    connection.on("ReceiveWord", (sender, word) => {
+      const label = (word >>> 24) & 0xFF;
+      const sdi = (word >>> 22) & 0x03;
+      const data = (word >>> 3) & 0x7FFFF;
+      const ssm = (word >>> 1) & 0x03;
+      const parity = word & 0x01;
+      const labelOctal = label.toString(8).padStart(3, '0');
+
+      if (labelOctal === "313") {
+        const airspeedKnots = Math.round(data * 0.1);
+        drawAirspeedGauge(airspeedKnots);
+      }
+
+      if (labelOctal === "314") {
+        const altitudeFeet = Math.round(data * 0.25);
+        drawAltimeterTape(altitudeFeet);
+      }
+
+      if (labelOctal === "322") {
+        const headingDeg = Math.round(data * 0.0055); // Example scaling
+        drawHeadingGauge(headingDeg);
+      }
+
+      if (labelOctal === "324") {
+        const vspeedFpm = Math.round((data - 0x20000) * 8); // Centered at 0
+        drawVerticalSpeedTape(vspeedFpm);
+      }
+
+      if (labelOctal === "320") {
+        const pitchDeg = Math.round((data - 0x20000) * 0.01); // Centered
+        window.lastPitch = pitchDeg;
+      }
+
+      if (labelOctal === "335") {
+        const rollDeg = Math.round((data - 0x20000) * 0.01);
+        drawAttitudeIndicator(window.lastPitch || 0, rollDeg);
+      }
+
+      if (labelOctal === "336") {
+        const turnRate = Math.round((data - 0x20000) * 0.05);
+        drawTurnRateGauge(turnRate);
+      }
+
+      const log = document.getElementById("decodedLog");
+      const msg = `🛰️ ${sender} | Label: ${labelOctal} | SDI: ${sdi} | Data: ${data} | SSM: ${ssm} | Parity: ${parity}`;
+      log.innerHTML = msg + "<br>" + log.innerHTML;
+    });
+
+    connection.start().catch(err => console.error("SignalR connection error:", err));
+  </script>
+</body>
+</html>
+
